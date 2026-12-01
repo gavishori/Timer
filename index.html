@@ -2919,11 +2919,12 @@
                             }
                         }
                     }
-                    lines.push(`מותר לנסוע עד סוף החודש: <strong>${fmt(Math.round(allowedThroughMonthEnd))}</strong> ק"מ מתחילת הליסינג (${daysThroughMonthEnd} ימים)`);
+                    // "מותר לנסוע" = מה שנשאר לנסוע בפועל; המכסה המצטברת מתחילת הליסינג מוצגת רק כהסבר לחישוב
+                    const monthBudgetText = `המכסה ל-${daysThroughMonthEnd} ימי ליסינג עד סוף החודש ${fmt(Math.round(allowedThroughMonthEnd))} פחות ${fmt(Math.round(drivenBeforeMonth + kmThisMonthVal))} שנסעת`;
                     if (leftToMonthEnd < 0) {
-                        lines.push(`<span class="km-warning">⚠️ חרגת מהמותר עד סוף החודש ב-${fmt(Math.round(-leftToMonthEnd))} ק"מ</span>`);
+                        lines.push(`<span class="km-warning">⚠️ חרגת מהמותר עד סוף החודש ב-${fmt(Math.round(-leftToMonthEnd))} ק"מ (${monthBudgetText})</span>`);
                     } else {
-                        lines.push(`נותר עד סוף החודש: <strong>${fmt(Math.round(leftToMonthEnd))}</strong> ק"מ`);
+                        lines.push(`מותר לנסוע עד סוף החודש: <strong>${fmt(Math.round(leftToMonthEnd))}</strong> ק"מ (${monthBudgetText})`);
                     }
                     monthlyDonut = buildDonut(kmThisMonthVal, allowedThroughMonthEnd - drivenBeforeMonth, 'מהמותר עד סוף החודש');
                     leaseTotals[car] = { used: kmThisMonthVal, target: allowedThroughMonthEnd - drivenBeforeMonth, allowed: allowedThroughMonthEnd, ytd: drivenBeforeMonth + kmThisMonthVal };
@@ -3620,7 +3621,7 @@
         // עדכון עצמי: דפדפנים בנייד שומרים דף ישן בזיכרון. בכל פתיחה/חזרה לדף בודקים מול השרת
         // אם יצאה גרסה חדשה, ואם כן - טוענים מחדש פעם אחת.
         (function selfUpdate() {
-            const BUILD_ID = '2026-11-13-a';
+            const BUILD_ID = '2026-12-01-a';
             async function check() {
                 try {
                     const res = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
