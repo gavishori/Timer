@@ -69,10 +69,15 @@
       es.onerror = () => {
         this.fail();
         if (es.readyState !== NativeES.CLOSED || this.closed) return;
-        // A closed stream is either a refused account (stay quiet) or the network (try again).
-        NativeFetch(withToken(this.url + "?shallow=true", t)).then((r) => {
-          if (r.status === 401) setDenied(true);
-          else this.retry = setTimeout(() => this.open(), 15000);
+        // A closed stream is a refused account (stay quiet), an expired token (the browser reconnects with the
+        // old one after sleep or a long background), or the network. Ask again with a FRESH token, so an expired
+        // one is never mistaken for a refused account.
+        token().then((fresh) => {
+          if (this.closed || !fresh) return;
+          return NativeFetch(withToken(this.url + "?shallow=true", fresh)).then((r) => {
+            if (r.status === 401 || r.status === 403) setDenied(true);
+            else this.retry = setTimeout(() => this.open(), r.ok ? 1000 : 15000);
+          });
         }).catch(() => { this.retry = setTimeout(() => this.open(), 15000); });
       };
     }
@@ -83,6 +88,15 @@
       if (this.native) this.native.close();
     }
   }
+  // Phones and sleeping laptops can leave a stream silently dead. When the page comes back after a while
+  // (or the network returns) every stream is reopened with a fresh token and loads the current data.
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 20000) { hiddenAt = 0; streams.forEach((s) => s.open()); }
+  });
+  window.addEventListener("online", () => streams.forEach((s) => s.open()));
+
   window.EventSource = function (url, opts) {
     return String(url).startsWith(DB) ? new AuthedStream(String(url)) : new NativeES(url, opts);
   };
