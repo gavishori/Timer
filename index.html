@@ -1913,17 +1913,31 @@
             return tasksState[key] || [];
         }
 
+        // שינוי שעוד לא הגיע לענן מסומן כ"ממתין", כדי שרענון לא ידרוס אותו בגרסה הישנה שבענן
+        const pendingFlag = (key) => 'tasks-pending-' + key;
+        const saveSeq = {};
+
         function saveTasks(key, tasks) {
             tasksState[key] = tasks;
             localStorage.setItem('tasks-' + key, JSON.stringify(tasks));
+            localStorage.setItem(pendingFlag(key), '1');
+            const seq = saveSeq[key] = (saveSeq[key] || 0) + 1;
 
             fetch(firebaseUrl(key), {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(tasks)
+            }).then(res => {
+                // fetch לא נכשל על 401/403 - הענן דחה את הכתיבה (למשל כשלא מחוברים), והשינוי נשאר רק כאן
+                if (res.ok) {
+                    if (seq === saveSeq[key]) localStorage.removeItem(pendingFlag(key));
+                } else {
+                    console.error('הענן דחה את השמירה:', res.status);
+                    setSyncStatus(false, false, true);
+                }
             }).catch(err => {
                 console.error('סנכרון לענן נכשל (נשמר מקומית בלבד):', err);
-                setSyncStatus(false);
+                setSyncStatus(false, false, true);
             });
         }
 
@@ -2118,11 +2132,13 @@
         });
 
         // ---- סנכרון חי בין מכשירים (Firebase Realtime Database) ----
-        function setSyncStatus(ok, connecting) {
+        function setSyncStatus(ok, connecting, unsaved) {
             const el = document.getElementById('syncStatus');
             if (!el) return;
             if (connecting) {
                 el.textContent = '☁️ מתחבר לסנכרון...';
+            } else if (unsaved) {
+                el.textContent = '⚠️ לא מחובר לסנכרון - השינוי נשמר רק במכשיר הזה (לחצו להתחברות)';
             } else if (ok) {
                 el.textContent = '☁️ מסונכרן בין המכשירים';
             } else {
@@ -2166,7 +2182,9 @@
 
                     // בהתחברות הראשונה: אם בענן עוד אין כלום אבל יש כבר משימות מקומיות
                     // (למשל שנוספו לפני שהוגדר הסנכרון) - מעלים אותן לענן במקום למחוק אותן
-                    if (firstEvent && remoteIsEmpty && tasksState[key] && tasksState[key].length) {
+                    // וגם: אם יש שינוי מקומי שלא הגיע לענן (נדחה כשלא היינו מחוברים) - מעלים אותו ולא דורסים אותו
+                    const unsentLocal = localStorage.getItem(pendingFlag(key)) === '1';
+                    if (firstEvent && ((remoteIsEmpty && tasksState[key] && tasksState[key].length) || unsentLocal)) {
                         saveTasks(key, tasksState[key]);
                     } else {
                         applyRemoteValue(parsed.data);
@@ -2187,6 +2205,7 @@
             });
 
             es.onerror = () => {
+                firstEvent = true; // אחרי חיבור מחדש מגיע שוב המצב המלא מהענן
                 setSyncStatus(false);
             };
         }
@@ -3621,7 +3640,7 @@
         // עדכון עצמי: דפדפנים בנייד שומרים דף ישן בזיכרון. בכל פתיחה/חזרה לדף בודקים מול השרת
         // אם יצאה גרסה חדשה, ואם כן - טוענים מחדש פעם אחת.
         (function selfUpdate() {
-            const BUILD_ID = '2026-12-01-a';
+            const BUILD_ID = '2026-12-04-a';
             async function check() {
                 try {
                     const res = await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' });
